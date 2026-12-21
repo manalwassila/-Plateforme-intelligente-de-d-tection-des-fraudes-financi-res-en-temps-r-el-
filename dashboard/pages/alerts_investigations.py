@@ -10,7 +10,8 @@ if not rows:
     st.info("Aucune alerte issue des prédictions individuelles enregistrées.")
 else:
     df = pd.DataFrame(rows).sort_values("probability", ascending=False)
-    st.dataframe(df[["prediction_id", "predicted_at_utc", "amount", "probability", "threshold", "model_name", "investigation_status", "analyst_notes"]], hide_index=True, use_container_width=True)
+    df["severity"] = df.probability.map(lambda p: "High" if p >= 0.75 else ("Attention" if p >= 0.4 else "Review"))
+    st.dataframe(df[["prediction_id", "predicted_at_utc", "amount", "probability", "severity", "threshold", "model_name", "investigation_status", "analyst_notes"]], hide_index=True, use_container_width=True)
     prediction_id = st.selectbox("Review alert", df.prediction_id.tolist())
     selected = df[df.prediction_id == prediction_id].iloc[0]
     with st.form("review_alert"):

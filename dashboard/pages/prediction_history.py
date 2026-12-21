@@ -12,12 +12,18 @@ else:
     df = pd.DataFrame(rows)
     q = st.text_input("Search by prediction ID")
     status = st.selectbox("Investigation status", ["All", "New", "Reviewed", "Confirmed fraud", "False positive"])
+    predicted = st.selectbox("Predicted status", ["All", "Suspicious", "Normal"])
     minimum = st.slider("Minimum fraud probability", 0.0, 1.0, 0.0, 0.01)
+    sort_order = st.selectbox("Timestamp order", ["Newest first", "Oldest first"])
     if q:
         df = df[df.prediction_id.str.contains(q.strip(), case=False, regex=False)]
     if status != "All":
         df = df[df.investigation_status == status]
-    df = df[df.probability >= minimum].sort_values("predicted_at_utc", ascending=False)
+    if predicted == "Suspicious":
+        df = df[df.prediction == 1]
+    elif predicted == "Normal":
+        df = df[df.prediction == 0]
+    df = df[df.probability >= minimum].sort_values("predicted_at_utc", ascending=(sort_order == "Oldest first"))
     st.dataframe(df, hide_index=True, use_container_width=True)
     st.download_button("Export filtered history (CSV)", df.to_csv(index=False).encode("utf-8-sig"), "fraudshield_prediction_history.csv", "text/csv")
     if not df.empty:
