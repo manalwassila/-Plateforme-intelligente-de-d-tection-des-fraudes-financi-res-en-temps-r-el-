@@ -1,0 +1,28 @@
+import tempfile
+import unittest
+from pathlib import Path
+import fraudshield.history as history
+
+class PredictionHistoryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.old_path = history.DB_PATH
+        history.DB_PATH = Path(self.temp.name) / "history.sqlite"
+
+    def tearDown(self):
+        history.DB_PATH = self.old_path
+        self.temp.cleanup()
+
+    def test_prediction_history_and_investigation_status(self):
+        prediction_id = history.save_prediction(12.5, {
+            "probability": 0.8, "threshold": 0.4, "prediction": 1,
+            "model_name": "Random Forest", "model_version": "test-v1",
+        }, "Manual Input")
+        history.update_investigation(prediction_id, "Reviewed", "Checked by analyst")
+        row = history.list_predictions()[0]
+        self.assertEqual(row["prediction_id"], prediction_id)
+        self.assertEqual(row["investigation_status"], "Reviewed")
+        self.assertNotIn("Class", row)
+
+if __name__ == "__main__":
+    unittest.main()

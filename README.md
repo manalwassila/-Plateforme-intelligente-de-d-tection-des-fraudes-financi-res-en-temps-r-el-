@@ -55,7 +55,7 @@ pip install -r requirements.txt
 $env:PYTHONPATH = "$PWD\src"
 ```
 
-Les versions sont épinglées dans `requirements.txt` : PySpark 3.5.5, Streamlit 1.41.1 et pandas 2.2.3. Aucun broker, service cloud ou outil Hadoop supplémentaire n’est requis pour le parcours implémenté.
+Les versions sont épinglées dans `requirements.txt` : PySpark 3.5.5, Streamlit 1.41.1 et pandas 2.2.3. Aucun broker ni service cloud n’est requis. Sous Windows, l’écriture native du PipelineModel Spark peut aussi nécessiter `winutils.exe` compatible Hadoop 3.3.4 ; voir Dépannage.
 
 ## Données
 
@@ -84,20 +84,22 @@ streamlit run dashboard/app.py
 
 Pour préférer le CSV public, placez-le d’abord dans Bronze ; il sera prioritaire sur le fichier de démo. Pour voir ses résultats, relancez ensuite toute la chaîne à partir de `prepare`.
 
-Le dashboard est normalement disponible sur `http://localhost:8501`. Il sépare le rejeu simulé de l’évaluation : la première vue résume le lot, les alertes prédites, les montants associés et la distribution des scores de risque ; un curseur permet d’explorer le seuil des alertes affichées sans modifier les métriques du test. La seconde compare précision, rappel et F1 des modèles au seuil choisi sur validation et montre la matrice de confusion du modèle retenu. Les métriques et prédictions portent des identifiants de run ; le dashboard masque les artefacts dont la source, Silver ou l’entraînement ne correspond plus au run courant. Les écritures Silver et Gold sont publiées par remplacement de fichiers temporaires afin d’éviter de présenter un résultat partiel comme terminé.
+Le dashboard est normalement disponible sur `http://localhost:8501`. Les pages Streamlit comprennent l’overview/évaluation, le monitoring avec Start/Stop et vitesse du rejeu simulé, la prédiction individuelle, l’investigation des alertes, l’historique exportable et les insights de données. La page d’inférence a deux modes : échantillon Silver sans `label`, ou saisie manuelle de Time, Amount et V1–V28. Les prédictions manuelles sont enregistrées en SQLite sans cible `Class`. Les identifiants de run servent à masquer les artefacts devenus obsolètes.
 
 ### Sorties
 
 - `data/bronze/` : CSV source ; le petit `demo_transactions.csv` est conservé dans le projet.
 - `data/silver/transactions.csv` : données numériques nettoyées, avec la cible `label`.
 - `data/silver/metadata.json` : nom et empreinte SHA-256 de Bronze, empreinte Silver, nombre de lignes/colonnes, identifiant et horodatage UTC de préparation.
-- `data/gold/metrics.json` : source, identifiants de préparation/entraînement, date, partition, métriques et matrice de confusion des deux modèles.
+- `data/gold/metrics.json` : source, identifiants de run, partitions, précision, rappel, F1, accuracy, ROC-AUC, PR-AUC, seuil et points des courbes des deux modèles.
 - `data/gold/stream_predictions.csv` : scores de risque, alertes binaires prédites et identifiants du rejeu/entraînement/préparation.
+- `data/gold/models/fraud_pipeline/` : pipeline Spark ajusté complet ; `model_metadata.json` contient version, hash de source, schéma, seuil et modèle choisi.
+- `data/gold/prediction_history.sqlite` : historique et annotations d’investigation des prédictions manuelles, sans étiquette vraie.
 
 ## Ce qui est réel et ce qui est simulé
 
 - **Implémenté :** lecture locale du CSV, préparation et validation numériques PySpark, sauvegarde CSV locale des couches, pondération de classes, split stratifié, comparaison et métriques, suivi d’empreintes/runs, scoring avec PySpark et affichage Streamlit.
-- **Simulation pédagogique :** `simulate` réentraîne le modèle retenu sur la partition d’entraînement, puis rejoue une à 100 lignes du test tenu à l’écart. Le modèle Spark n’est pas sérialisé : l’écriture Hadoop d’un modèle peut exiger `winutils.exe` sous Windows. Aucun message Kafka n’arrive réellement en continu.
+- **Simulation pédagogique :** `simulate` charge le pipeline Spark persisté et rejoue une à 100 lignes du test tenu à l’écart. La page Monitoring démarre/arrête le rejeu et ajuste son délai ; aucun message Kafka n’arrive réellement en continu.
 - **Alerte ≠ fraude confirmée :** le dashboard compte les prédictions positives. Il n’affiche pas ces prédictions comme des fraudes avérées. Le « montant signalé » est exprimé dans les unités du CSV, sans devise ajoutée.
 - **Limite de démonstration :** le jeu synthétique est artificiel ; les mesures doivent être lues avec la source et la taille du test, et ne prouvent pas la qualité du modèle sur de vraies transactions.
 
@@ -116,7 +118,8 @@ Les tests vérifient l’exclusion de la cible, la séparation des classes, le r
 
 - **Java ou `JAVA_HOME` incompatible :** vérifiez le JDK avec `& "$env:JAVA_HOME\bin\java.exe" -version`, puis réexécutez les commandes de sélection Java 17 ci-dessus dans le même terminal.
 - **`NativeIO$Windows.access0` lors d’un accès local :** le projet configure `RawLocalFileSystem`, puis conserve Silver et Gold en CSV écrits par Python. Relancez `prepare` après avoir corrigé `JAVA_HOME`. Le système de fichiers brut ne vérifie pas les sommes de contrôle Hadoop.
-- **Avertissement `winutils.exe` absent :** il peut apparaître avec PySpark Windows. Le parcours de lecture et les écritures CSV Python ne requièrent pas ces binaires. Le projet évite l’écriture de modèle Spark, qui est la partie susceptible d’en dépendre.
+- **Avertissement `winutils.exe` absent :** la préparation CSV peut fonctionner sans cet outil, mais la persistance du PipelineModel peut échouer sous Windows. Suivez l’étape ci-dessous si `train` réclame `HADOOP_HOME`.
+- **Persistance du PipelineModel :** PySpark 3.5.5 embarque Hadoop 3.3.4. Si `train` échoue en réclamant `HADOOP_HOME`/`winutils.exe`, placez `winutils.exe` dans `C:\hadoop\bin` à partir d’un build Windows explicitement compatible Hadoop 3.3.4 (par exemple le répertoire `hadoop-3.3.4/bin` de [cdarlint/winutils](https://github.com/cdarlint/winutils/tree/master/hadoop-3.3.4/bin)), puis définissez dans le même terminal : `$env:HADOOP_HOME = "C:\hadoop"; $env:Path = "$env:HADOOP_HOME\bin;$env:Path"`. N’utilisez pas un binaire d’une autre version Hadoop. Cette dépendance est nécessaire à la persistance Spark sur Windows ; la lecture/écriture des CSV Silver reste en Python.
 - **Métriques ou rejeu « anciens » :** suivez `generate_demo` (si nécessaire), `prepare`, `train`, puis `simulate`. Les empreintes et identifiants empêchent le dashboard de mélanger les sorties de runs différents.
 - **Split invalide ou métriques fragiles :** il faut au moins deux lignes de chaque classe pour avoir la fraude en entraînement et en test ; un test contenant très peu de fraudes ne permet pas une conclusion fiable.
 

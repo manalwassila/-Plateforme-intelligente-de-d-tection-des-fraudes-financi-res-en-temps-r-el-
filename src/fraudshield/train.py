@@ -1,4 +1,7 @@
 import json
+import shutil
+from pyspark.ml.evaluation import BinaryClassificationEvaluator
+from pyspark.ml.functions import vector_to_array
 from pyspark.sql import functions as F
 from fraudshield.common import ROOT, new_run_id, spark_session, utc_timestamp
 from fraudshield.modeling import (
@@ -23,13 +26,17 @@ test_counts = {int(row["label"]): row["count"] for row in test.groupBy("label").
 if test_counts.get(0, 0) == 0 or test_counts.get(1, 0) == 0:
     raise ValueError("Le jeu de test doit contenir les deux classes ; ajoutez des exemples de fraude.")
 results = []
+fitted_models = {}
 for name in ("Logistic Regression", "Random Forest"):
     model = build_pipeline(name, feature_cols).fit(fit)
+    fitted_models[name] = model
     threshold, validation_f1 = choose_f1_threshold(model.transform(validation))
+    scored_test = model.transform(test)
     counts = (
-        model.transform(test)
+        scored_test
         .select("label", "probability")
-        .withColumn("prediction", (F.col("probability")[1] >= F.lit(threshold)).cast("double"))
+        .withColumn("fraud_probability", vector_to_array("probability")[1])
+        .withColumn("prediction", (F.col("fraud_probability") >= F.lit(threshold)).cast("double"))
         .agg(
             F.sum(F.when((F.col("label") == 1) & (F.col("prediction") == 1), 1).otherwise(0)).alias("tp"),
             F.sum(F.when((F.col("label") == 0) & (F.col("prediction") == 1), 1).otherwise(0)).alias("fp"),
@@ -42,6 +49,21 @@ for name in ("Logistic Regression", "Random Forest"):
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    accuracy = (tp + tn) / (tp + fp + fn + tn) if tp + fp + fn + tn else 0.0
+    roc_auc = BinaryClassificationEvaluator(labelCol="label", rawPredictionCol="rawPrediction", metricName="areaUnderROC").evaluate(scored_test)
+    pr_auc = BinaryClassificationEvaluator(labelCol="label", rawPredictionCol="rawPrediction", metricName="areaUnderPR").evaluate(scored_test)
+    score_rows = scored_test.select("label", vector_to_array("probability")[1].alias("fraud_probability")).collect()
+    roc_points, pr_points = [], []
+    for curve_threshold in [i / 50 for i in range(51)]:
+        curve_tp = sum(float(row.label) == 1 and float(row.fraud_probability) >= curve_threshold for row in score_rows)
+        curve_fp = sum(float(row.label) == 0 and float(row.fraud_probability) >= curve_threshold for row in score_rows)
+        curve_fn = sum(float(row.label) == 1 and float(row.fraud_probability) < curve_threshold for row in score_rows)
+        curve_tn = len(score_rows) - curve_tp - curve_fp - curve_fn
+        curve_recall = curve_tp / (curve_tp + curve_fn) if curve_tp + curve_fn else 0.0
+        curve_precision = curve_tp / (curve_tp + curve_fp) if curve_tp + curve_fp else 1.0
+        curve_fpr = curve_fp / (curve_fp + curve_tn) if curve_fp + curve_tn else 0.0
+        roc_points.append({"fpr": curve_fpr, "tpr": curve_recall})
+        pr_points.append({"recall": curve_recall, "precision": curve_precision})
     results.append({
         "model": name,
         "threshold": threshold,
@@ -49,6 +71,11 @@ for name in ("Logistic Regression", "Random Forest"):
         "precision": precision,
         "recall": recall,
         "f1": f1,
+        "accuracy": accuracy,
+        "roc_auc": float(roc_auc),
+        "pr_auc": float(pr_auc),
+        "roc_curve": roc_points,
+        "pr_curve": pr_points,
         "true_positives": tp,
         "false_positives": fp,
         "false_negatives": fn,
@@ -66,16 +93,40 @@ if not metadata_path.exists():
     raise FileNotFoundError("Relancez d’abord python -m fraudshield.prepare pour créer la provenance Silver.")
 metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
 training_run_id = new_run_id()
+model_root = ROOT / "data/gold/models"
+model_path = model_root / "fraud_pipeline"
+temporary_model_path = model_root / "fraud_pipeline.tmp"
+model_root.mkdir(parents=True, exist_ok=True)
+if temporary_model_path.exists():
+    shutil.rmtree(temporary_model_path)
+try:
+    fitted_models[chosen["model"]].write().save(str(temporary_model_path))
+except Exception as exc:
+    if "HADOOP_HOME" in str(exc) or "winutils" in str(exc).lower():
+        raise RuntimeError(
+            "Spark ne peut pas persister le PipelineModel sous Windows sans winutils.exe "
+            "compatible avec le Hadoop embarqué par PySpark. Configurez HADOOP_HOME selon le README."
+        ) from exc
+    raise
+if model_path.exists():
+    shutil.rmtree(model_path)
+temporary_model_path.replace(model_path)
+mean_row = fit.select(*[F.avg(F.col(name)).alias(name) for name in feature_cols]).first()
+means = {name: float(mean_row[name]) for name in feature_cols}
 payload = {
-    "schema_version": 1,
+    "schema_version": 2,
+    "model_version": training_run_id,
     "results": results,
     "chosen": chosen["model"],
     "chosen_threshold": chosen["threshold"],
+    "model_path": "data/gold/models/fraud_pipeline",
     "train_rows": sum(train_counts.values()),
     "validation_rows": validation.count(),
     "test_rows": sum(test_counts.values()),
     "fraud_class_weight": fraud_weight,
     "feature_columns": feature_cols,
+    "feature_means": means,
+    "dataset_version": metadata["source_sha256"],
     "source_file": metadata["source_file"],
     "source_type": metadata["source_type"],
     "source_sha256": metadata["source_sha256"],
@@ -88,6 +139,10 @@ metrics_path.parent.mkdir(parents=True, exist_ok=True)
 temporary_metrics = metrics_path.with_name(metrics_path.name + ".tmp")
 temporary_metrics.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 temporary_metrics.replace(metrics_path)
+model_metadata_path = model_root / "model_metadata.json"
+temporary_model_metadata = model_root / "model_metadata.json.tmp"
+temporary_model_metadata.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+temporary_model_metadata.replace(model_metadata_path)
 print(json.dumps(payload, indent=2))
 test.unpersist()
 validation.unpersist()

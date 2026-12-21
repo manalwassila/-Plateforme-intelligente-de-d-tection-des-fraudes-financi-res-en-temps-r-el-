@@ -14,3 +14,9 @@ data/silver/*.tmp
 data/gold/metrics.json
 data/gold/stream_predictions.csv
 data/gold/*.tmp
+
+data/gold/models/
+data/gold/prediction_history.sqlite
+data/gold/prediction_history.sqlite-*
+data/gold/stream_predictions.live.csv
+data/gold/simulation.log

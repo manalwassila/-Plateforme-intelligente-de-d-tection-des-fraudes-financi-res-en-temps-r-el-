@@ -296,7 +296,7 @@ with evaluation_tab:
                 chosen_result["true_positives"]
                 + chosen_result["false_negatives"]
             )
-            precision_col, recall_col, f1_col, fraud_col = st.columns(4)
+            precision_col, recall_col, f1_col, accuracy_col, roc_col, pr_col = st.columns(6)
             precision_col.metric(
                 "Précision",
                 f"{chosen_result['precision']:.1%}",
@@ -312,7 +312,9 @@ with evaluation_tab:
                 f"{chosen_result['f1']:.1%}",
                 help="Moyenne harmonique de la précision et du rappel.",
             )
-            fraud_col.metric("Fraudes du test", f"{fraud_count:,}")
+            accuracy_col.metric("Accuracy", f"{chosen_result.get('accuracy', 0):.1%}")
+            roc_col.metric("ROC-AUC", f"{chosen_result.get('roc_auc', 0):.3f}")
+            pr_col.metric("PR-AUC", f"{chosen_result.get('pr_auc', 0):.3f}")
             st.caption(
                 f"Les fraudes représentent {fraud_count / metrics['test_rows']:.2%} "
                 "du jeu de test : la classe est fortement déséquilibrée."
@@ -325,6 +327,8 @@ with evaluation_tab:
                         "Précision": result["precision"],
                         "Rappel": result["recall"],
                         "F1-score": result["f1"],
+                        "ROC-AUC": result.get("roc_auc", 0.0),
+                        "PR-AUC": result.get("pr_auc", 0.0),
                     }
                     for result in metrics["results"]
                 ]
@@ -364,6 +368,14 @@ with evaluation_tab:
                     f"Pondération utilisée pour la classe fraude à l’entraînement : "
                     f"{metrics['fraud_class_weight']:.1f}×."
                 )
+            if "roc_curve" in chosen_result and "pr_curve" in chosen_result:
+                roc_plot, pr_plot = st.columns(2)
+                with roc_plot:
+                    st.markdown("#### ROC curve")
+                    st.line_chart(pd.DataFrame(chosen_result["roc_curve"]).set_index("fpr"), height=240)
+                with pr_plot:
+                    st.markdown("#### Precision–Recall curve")
+                    st.line_chart(pd.DataFrame(chosen_result["pr_curve"]).set_index("recall"), height=240)
             st.caption(
                 "Les métriques sont mesurées sur le split de test tenu à l’écart. "
                 "La matrice montre les prédictions (colonnes) comparées aux classes réelles (lignes)."

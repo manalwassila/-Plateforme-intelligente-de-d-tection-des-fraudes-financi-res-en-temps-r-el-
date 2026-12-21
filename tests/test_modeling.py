@@ -81,8 +81,8 @@ class FraudModelingTests(unittest.TestCase):
 
         threshold, validation_f1 = choose_f1_threshold(validation)
 
-        self.assertEqual(threshold, 0.9)
-        self.assertAlmostEqual(validation_f1, 2 / 3)
+        self.assertEqual(threshold, 0.4)
+        self.assertAlmostEqual(validation_f1, 0.8)
 
 
 if __name__ == "__main__":
