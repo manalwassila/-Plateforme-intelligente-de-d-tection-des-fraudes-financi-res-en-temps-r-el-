@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#111c2e">
   <title>FraudShield · Console de risque</title>
   <link rel="icon" href="{{ url_for('static', filename='img/fraudshield.svg') }}" type="image/svg+xml">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
-  <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css', v='20261222-3') }}">
+  <script defer src="{{ url_for('static', filename='js/app.js', v='20261222-3') }}"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -18,12 +18,12 @@
       </a>
       <div class="workspace-label">ESPACE DE TRAVAIL</div>
       <nav class="navigation" aria-label="Navigation principale">
-        <button class="nav-link active" data-page="overview"><span class="nav-icon">◈</span> Vue d’ensemble</button>
-        <button class="nav-link" data-page="monitoring"><span class="nav-icon">⌁</span> Flux simulé</button>
-        <button class="nav-link" data-page="detection"><span class="nav-icon">⌕</span> Analyse individuelle</button>
-        <button class="nav-link" data-page="alerts"><span class="nav-icon">⚑</span> Alertes & revue</button>
-        <button class="nav-link" data-page="history"><span class="nav-icon">◷</span> Historique</button>
-        <button class="nav-link" data-page="insights"><span class="nav-icon">▥</span> Données & qualité</button>
+        <button class="nav-link active" data-page="overview" aria-current="page"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></svg></span> Vue d’ensemble</button>
+        <button class="nav-link" data-page="monitoring"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 12h3l2.2-6 4.1 12 2.4-7H21"/><path d="M4 4.5h2"/></svg></span> Flux simulé</button>
+        <button class="nav-link" data-page="detection"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5M8.2 10.8h5.2M10.8 8.2v5.2"/></svg></span> Analyse individuelle</button>
+        <button class="nav-link" data-page="alerts"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.5 21 20H3l9-16.5Z"/><path d="M12 9v4.5M12 17h.01"/></svg></span> Alertes & revue</button>
+        <button class="nav-link" data-page="history"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></svg></span> Historique</button>
+        <button class="nav-link" data-page="insights"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 19.5h16M6.5 16V10M12 16V5M17.5 16v-3.5"/></svg></span> Données & qualité</button>
       </nav>
       <div class="sidebar-bottom">
         <span class="status-dot"></span>
@@ -33,13 +33,15 @@
 
     <main class="main-content">
       <header class="topbar">
-        <button class="mobile-menu" id="mobile-menu" aria-label="Ouvrir la navigation">☰</button>
+        <button class="mobile-menu" id="mobile-menu" aria-label="Ouvrir la navigation" aria-expanded="false" aria-controls="sidebar"><span aria-hidden="true">☰</span></button>
         <div class="breadcrumbs"><span>FraudShield</span><i>/</i><strong id="breadcrumb-current">Vue d’ensemble</strong></div>
         <div class="topbar-actions">
           <span class="live-status"><span class="status-dot"></span> Système local</span>
           <button class="icon-button" id="refresh-button" title="Actualiser les données" aria-label="Actualiser">↻</button>
         </div>
       </header>
+
+      <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Fermer la navigation" hidden></button>
 
       <div class="content-wrap">
         <section class="page-heading">
@@ -102,7 +104,8 @@
           </article>
           <article class="panel">
             <div class="panel-heading"><div><h3>Événements récents</h3><p>Score de risque et décision calculée par le modèle sauvegardé</p></div><a class="text-link" href="/api/simulation/export">Exporter le CSV ↗</a></div>
-            <div id="simulation-chart" class="sparkline"></div>
+            <div id="simulation-chart" class="sparkline" role="img" aria-label="Série des scores de risque du rejeu; les alertes prédites sont marquées en rouge."></div>
+            <p class="chart-caption"><span><i class="legend-dot normal"></i>Score de risque</span><span><i class="legend-dot alert"></i>Alerte prédite</span><span>0–100 % · transactions récentes</span></p>
             <div class="table-wrap" id="simulation-table"></div>
           </article>
         </section>

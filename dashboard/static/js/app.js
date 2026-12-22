@@ -96,15 +96,42 @@ function setPage(page, updateHash = true) {
     return;
   }
   document.querySelectorAll(".page-view").forEach((view) => view.classList.toggle("active", view.id === `view-${page}`));
-  document.querySelectorAll(".nav-link").forEach((link) => link.classList.toggle("active", link.dataset.page === page));
+  document.querySelectorAll(".nav-link").forEach((link) => {
+    const active = link.dataset.page === page;
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
   const [eyebrow, title, description, badge] = PAGE_META[page];
   byId("page-eyebrow").textContent = eyebrow;
   byId("page-title").textContent = title;
   byId("page-description").textContent = description;
   byId("page-badge").textContent = badge;
   byId("breadcrumb-current").textContent = title;
-  document.body.classList.remove("nav-open");
+  closeMobileNavigation(document.body.classList.contains("nav-open"));
   loadPage(page);
+}
+
+function closeMobileNavigation(returnFocus = false) {
+  const wasOpen = document.body.classList.contains("nav-open");
+  document.body.classList.remove("nav-open");
+  byId("mobile-menu").setAttribute("aria-expanded", "false");
+  byId("mobile-menu").setAttribute("aria-label", "Ouvrir la navigation");
+  byId("mobile-menu").querySelector("span").textContent = "☰";
+  byId("sidebar-backdrop").hidden = true;
+  if (returnFocus && wasOpen) byId("mobile-menu").focus();
+}
+
+function toggleMobileNavigation() {
+  const open = !document.body.classList.contains("nav-open");
+  document.body.classList.toggle("nav-open", open);
+  byId("mobile-menu").setAttribute("aria-expanded", String(open));
+  byId("mobile-menu").setAttribute(
+    "aria-label",
+    open ? "Fermer la navigation" : "Ouvrir la navigation",
+  );
+  byId("mobile-menu").querySelector("span").textContent = open ? "×" : "☰";
+  byId("sidebar-backdrop").hidden = !open;
 }
 
 async function loadPage(page) {
@@ -624,7 +651,11 @@ async function loadInsights() {
 
 byId("feature-select").addEventListener("change", () => loadInsights().catch((error) => toast(error.message, true)));
 byId("refresh-button").addEventListener("click", () => loadPage(state.page).catch((error) => toast(error.message, true)));
-byId("mobile-menu").addEventListener("click", () => document.body.classList.toggle("nav-open"));
+byId("mobile-menu").addEventListener("click", toggleMobileNavigation);
+byId("sidebar-backdrop").addEventListener("click", () => closeMobileNavigation(true));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") closeMobileNavigation(true);
+});
 document.querySelectorAll(".nav-link").forEach((link) => link.addEventListener("click", () => setPage(link.dataset.page)));
 window.addEventListener("hashchange", () => setPage(location.hash.slice(1), false));
 

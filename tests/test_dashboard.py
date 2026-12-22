@@ -32,6 +32,9 @@ class FraudShieldWebTests(unittest.TestCase):
         self.assertIn(b"app.css", response.data)
         self.assertIn(b"app.js", response.data)
         self.assertIn(b"Stabilit", response.data)
+        self.assertIn(b'id="sidebar-backdrop"', response.data)
+        self.assertIn(b'aria-expanded="false"', response.data)
+        self.assertIn(b'<svg viewBox="0 0 24 24">', response.data)
         with self.client.get("/static/css/app.css") as css_response:
             self.assertEqual(css_response.status_code, 200)
         with self.client.get("/static/js/app.js") as js_response:
