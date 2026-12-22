@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "evaluation": "expanding_window_temporal_backtest",
+  "backtest_run_id": "be402cd05b86401d97600a08e3f6ecac",
+  "evaluated_at_utc": "2026-12-22T14:44:47Z",
+  "source_file": "creditcard.csv",
+  "source_type": "public_dataset",
+  "source_sha256": "0c3a413f519e27024258ac0782241d932fa81a42d9996a236e53d647fc0c49a9",
+  "silver_run_id": "3593649d0b23412ea2f2ab700b7d76c8",
+  "baseline_training_run_id": "1e82531bc31249a2b27ec7e1ef6d9455",
+  "model": "Random Forest",
+  "time_column": "Time",
+  "folds": 3,
+  "initial_train_fraction": 0.4,
+  "threshold_policy": "Optimized for F1 on each period's validation window; never on its test window.",
+  "periods": [
+    {
+      "period": 1,
+      "time_column": "Time",
+      "test_start_exclusive": 84692.0,
+      "test_end_inclusive": 120393.0,
+      "training_end_inclusive": 73272.0,
+      "validation_end_inclusive": 84692.0,
+      "train_rows": 113491,
+      "validation_rows": 28372,
+      "test_rows": 28373,
+      "test_frauds": 80,
+      "test_legitimate": 28293,
+      "metrics": {
+        "model": "Random Forest",
+        "threshold": 0.55,
+        "validation_f1": 0.7500000000000001,
+        "precision": 0.8714285714285714,
+        "recall": 0.7625,
+        "f1": 0.8133333333333334,
+        "roc_auc": 0.9855726239705938,
+        "pr_auc": 0.7755454139905859,
+        "true_positives": 61,
+        "false_positives": 9,
+        "false_negatives": 19,
+        "true_negatives": 28284,
+        "precision_ci95": [
+          0.7733524405057483,
+          0.9308589988466248
+        ],
+        "recall_ci95": [
+          0.6585922106615945,
+          0.8423532713322537
+        ],
+        "fraud_class_weight": 479.89406779661016,
+        "training_class_counts": {
+          "1": 236,
+          "0": 113255
+        }
+      }
+    },
+    {
+      "period": 2,
+      "time_column": "Time",
+      "test_start_exclusive": 132906.0,
+      "test_end_inclusive": 145234.0,
+      "training_end_inclusive": 120393.0,
+      "validation_end_inclusive": 132906.0,
+      "train_rows": 170236,
+      "validation_rows": 28373,
+      "test_rows": 28373,
+      "test_frauds": 33,
+      "test_legitimate": 28340,
+      "metrics": {
+        "model": "Random Forest",
+        "threshold": 0.6,
+        "validation_f1": 0.6829268292682927,
+        "precision": 1.0,
+        "recall": 0.7575757575757576,
+        "f1": 0.8620689655172413,
+        "roc_auc": 0.9750101580376811,
+        "pr_auc": 0.7978085089601388,
+        "true_positives": 25,
+        "false_positives": 0,
+        "false_negatives": 8,
+        "true_negatives": 28340,
+        "precision_ci95": [
+          0.8668077490609515,
+          0.9999999999999999
+        ],
+        "recall_ci95": [
+          0.5897538017044264,
+          0.8716828662282499
+        ],
+        "fraud_class_weight": 496.766081871345,
+        "training_class_counts": {
+          "1": 342,
+          "0": 169894
+        }
+      }
+    },
+    {
+      "period": 3,
+      "time_column": "Time",
+      "test_start_exclusive": 157631.0,
+      "test_end_inclusive": 172792.0,
+      "training_end_inclusive": 145234.0,
+      "validation_end_inclusive": 157631.0,
+      "train_rows": 226982,
+      "validation_rows": 28372,
+      "test_rows": 28372,
+      "test_frauds": 22,
+      "test_legitimate": 28350,
+      "metrics": {
+        "model": "Random Forest",
+        "threshold": 0.6,
+        "validation_f1": 0.8085106382978723,
+        "precision": 0.64,
+        "recall": 0.7272727272727273,
+        "f1": 0.6808510638297872,
+        "roc_auc": 0.9885489818823152,
+        "pr_auc": 0.5463095502382607,
+        "true_positives": 16,
+        "false_positives": 9,
+        "false_negatives": 6,
+        "true_negatives": 28341,
+        "precision_ci95": [
+          0.44518497748164865,
+          0.7975211922554178
+        ],
+        "recall_ci95": [
+          0.5184826598759762,
+          0.8684923971201053
+        ],
+        "fraud_class_weight": 567.8771929824561,
+        "training_class_counts": {
+          "1": 399,
+          "0": 226583
+        }
+      }
+    }
+  ],
+  "stability": {
+    "precision": {
+      "mean": 0.8371428571428572,
+      "minimum": 0.64,
+      "maximum": 1.0,
+      "spread": 0.36
+    },
+    "recall": {
+      "mean": 0.7491161616161616,
+      "minimum": 0.7272727272727273,
+      "maximum": 0.7625,
+      "spread": 0.03522727272727266
+    },
+    "f1": {
+      "mean": 0.7854177875601206,
+      "minimum": 0.6808510638297872,
+      "maximum": 0.8620689655172413,
+      "spread": 0.1812179016874541
+    },
+    "roc_auc": {
+      "mean": 0.9830439212968635,
+      "minimum": 0.9750101580376811,
+      "maximum": 0.9885489818823152,
+      "spread": 0.013538823844634118
+    },
+    "pr_auc": {
+      "mean": 0.7065544910629952,
+      "minimum": 0.5463095502382607,
+      "maximum": 0.7978085089601388,
+      "spread": 0.2514989587218781
+    }
+  }
+}

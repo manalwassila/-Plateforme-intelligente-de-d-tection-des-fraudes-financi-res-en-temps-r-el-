@@ -1,5 +1,9 @@
 import unittest
-from fraudshield.inference import REQUIRED_FEATURES, validate_transaction
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+from fraudshield.inference import REQUIRED_FEATURES, prediction_matches_model_version, validate_transaction
+import fraudshield.inference as inference
 
 class TransactionValidationTests(unittest.TestCase):
     def sample(self):
@@ -28,6 +32,26 @@ class TransactionValidationTests(unittest.TestCase):
         values = self.sample() | {"V1": float("nan")}
         with self.assertRaisesRegex(ValueError, "finie"):
             validate_transaction(values)
+
+    def test_missing_saved_model_fails_without_training(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with patch.object(inference, "ROOT", Path(temp)):
+                with self.assertRaisesRegex(FileNotFoundError, "Aucun modèle entraîné"):
+                    inference.load_inference_engine()
+
+    def test_target_columns_are_not_allowed_at_inference(self):
+        values = self.sample()
+        for target in ("Class", "label", "classWeight"):
+            with self.subTest(target=target):
+                with self.assertRaisesRegex(ValueError, "inattendus"):
+                    validate_transaction(values | {target: 1.0})
+
+    def test_cached_prediction_must_match_current_model_version(self):
+        current = {"model_version": "run-current"}
+        self.assertTrue(prediction_matches_model_version(current, "run-current"))
+        self.assertFalse(prediction_matches_model_version(current, "run-previous"))
+        self.assertFalse(prediction_matches_model_version({}, "run-current"))
+        self.assertFalse(prediction_matches_model_version(current, ""))
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111c2e">
+  <title>FraudShield · Console de risque</title>
+  <link rel="icon" href="{{ url_for('static', filename='img/fraudshield.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <script defer src="{{ url_for('static', filename='js/app.js') }}"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#overview" aria-label="FraudShield accueil">
+        <span class="brand-mark">FS</span>
+        <span class="brand-copy"><strong>FraudShield</strong><small>Risk intelligence</small></span>
+      </a>
+      <div class="workspace-label">ESPACE DE TRAVAIL</div>
+      <nav class="navigation" aria-label="Navigation principale">
+        <button class="nav-link active" data-page="overview"><span class="nav-icon">◈</span> Vue d’ensemble</button>
+        <button class="nav-link" data-page="monitoring"><span class="nav-icon">⌁</span> Flux simulé</button>
+        <button class="nav-link" data-page="detection"><span class="nav-icon">⌕</span> Analyse individuelle</button>
+        <button class="nav-link" data-page="alerts"><span class="nav-icon">⚑</span> Alertes & revue</button>
+        <button class="nav-link" data-page="history"><span class="nav-icon">◷</span> Historique</button>
+        <button class="nav-link" data-page="insights"><span class="nav-icon">▥</span> Données & qualité</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <span class="status-dot"></span>
+        <div><strong>Environnement local</strong><small>Prototype pédagogique</small></div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" aria-label="Ouvrir la navigation">☰</button>
+        <div class="breadcrumbs"><span>FraudShield</span><i>/</i><strong id="breadcrumb-current">Vue d’ensemble</strong></div>
+        <div class="topbar-actions">
+          <span class="live-status"><span class="status-dot"></span> Système local</span>
+          <button class="icon-button" id="refresh-button" title="Actualiser les données" aria-label="Actualiser">↻</button>
+        </div>
+      </header>
+
+      <div class="content-wrap">
+        <section class="page-heading">
+          <div class="heading-copy">
+            <p class="eyebrow" id="page-eyebrow">FRAUDSHIELD · RISK INTELLIGENCE</p>
+            <h1 id="page-title">Console de surveillance</h1>
+            <p id="page-description">Surveillez les transactions rejouées et les résultats du modèle.</p>
+          </div>
+          <span class="page-badge" id="page-badge">Prototype local</span>
+        </section>
+
+        <div class="global-notices" id="global-notices" aria-live="polite"></div>
+
+        <section class="page-view active" id="view-overview">
+          <div class="section-heading">
+            <div><h2>Vue d’ensemble</h2><p>État des données, du modèle et du dernier rejeu.</p></div>
+            <span class="subtle-label" id="overview-run-label">Chargement…</span>
+          </div>
+          <div class="metric-grid" id="overview-metrics"></div>
+          <div class="content-grid overview-grid">
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Profil de risque</h3><p>Scores du dernier rejeu validé</p></div><span class="panel-icon teal">⌁</span></div>
+              <div class="risk-bars" id="overview-risk-bars"></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><h3>Modèle retenu</h3><p>Mesures sur le jeu de test tenu à l’écart</p></div><span class="panel-icon blue">◎</span></div>
+              <div id="chosen-model"></div>
+            </article>
+          </div>
+          <article class="panel table-panel">
+            <div class="panel-heading"><div><h3>Comparaison des modèles</h3><p>Précision, rappel et F1 — pas une garantie de production</p></div></div>
+            <div class="table-wrap" id="model-table"></div>
+          </article>
+          <article class="panel table-panel">
+            <div class="panel-heading"><div><h3>Stabilité temporelle</h3><p>Backtest à fenêtres successives avec réentraînement chronologique</p></div><span class="panel-icon teal">⌁</span></div>
+            <div id="backtest-summary"></div>
+            <div class="table-wrap" id="backtest-table"></div>
+          </article>
+          <p class="footnote">Les alertes sont des prédictions. Les résultats d’investigation sont des annotations manuelles, pas une vérité terrain.</p>
+        </section>
+
+        <section class="page-view" id="view-monitoring">
+          <div class="section-heading"><div><h2>Rejeu local des transactions</h2><p>Le flux est simulé depuis le jeu de test; aucun Kafka ni système bancaire n’est connecté.</p></div></div>
+          <article class="panel replay-controls">
+            <div class="control-copy"><span class="panel-icon teal">⌁</span><div><h3>Piloter la simulation</h3><p>Les événements sont enregistrés dans SQLite et consultables pendant le rejeu.</p></div></div>
+            <form id="simulation-form" class="inline-form">
+              <label>Transactions à rejouer<input id="simulation-limit" type="number" min="1" max="5000" value="100" step="50"></label>
+              <label>Vitesse<select id="simulation-interval"><option value="0">Rapide · sans pause</option><option value="0.05" selected>Normale · 50 ms</option><option value="0.5">Lente · 500 ms</option><option value="1.5">Très lente · 1,5 s</option></select></label>
+              <button class="button button-primary" id="start-simulation" type="submit">Démarrer le rejeu</button>
+              <button class="button button-quiet" id="stop-simulation" type="button" disabled>Arrêter</button>
+            </form>
+          </article>
+          <div id="simulation-summary"></div>
+          <article class="panel threshold-panel">
+            <div class="panel-heading"><div><h3>Explorer le seuil d’alerte</h3><p>Ce réglage recalcule uniquement l’affichage; les prédictions enregistrées et les métriques du test restent inchangées.</p></div></div>
+            <div class="threshold-control">
+              <label for="threshold-explorer">Seuil exploré <strong id="threshold-value">0,60</strong><input id="threshold-explorer" type="range" min="0.05" max="0.95" step="0.05" value="0.60"></label>
+              <div class="threshold-results"><span><strong id="threshold-alert-count">—</strong>alertes affichées</span><span><strong id="threshold-amount">—</strong>montant associé · unités dataset</span></div>
+            </div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h3>Événements récents</h3><p>Score de risque et décision calculée par le modèle sauvegardé</p></div><a class="text-link" href="/api/simulation/export">Exporter le CSV ↗</a></div>
+            <div id="simulation-chart" class="sparkline"></div>
+            <div class="table-wrap" id="simulation-table"></div>
+          </article>
+        </section>
+
+        <section class="page-view" id="view-detection">
+          <div class="section-heading"><div><h2>Évaluer une transaction</h2><p>Choisissez un exemple Silver ou saisissez explicitement les 30 variables attendues.</p></div></div>
+          <article class="panel">
+            <form id="prediction-form">
+              <div class="form-toolbar">
+                <label>Mode de saisie<select id="input-mode"><option value="Dataset Sample">Échantillon Silver</option><option value="Manual Input">Saisie manuelle</option></select></label>
+                <div class="source-note" id="sample-source">Chargement des échantillons…</div>
+              </div>
+              <div id="sample-controls">
+                <label class="field-narrow">Transaction préparée<select id="sample-select"></select></label>
+                <div class="sample-preview" id="sample-preview"></div>
+              </div>
+              <div id="manual-controls" hidden>
+                <p class="helper-copy">Aucune variable manquante n’est remplacée automatiquement. La cible `Class` n’est pas demandée et ne sera jamais envoyée à l’inférence.</p>
+                <div id="manual-fields" class="feature-grid"></div>
+              </div>
+              <div class="form-footer"><span class="footnote">Le score est une estimation, pas une confirmation de fraude.</span><button class="button button-primary" id="predict-button" type="submit">Analyser la transaction</button></div>
+            </form>
+          </article>
+          <div id="prediction-result"></div>
+        </section>
+
+        <section class="page-view" id="view-alerts">
+          <div class="section-heading"><div><h2>File de revue</h2><p>Examinez séparément les alertes du rejeu et les prédictions individuelles.</p></div><span class="subtle-label">Une alerte ≠ fraude confirmée</span></div>
+          <article class="panel">
+            <div class="panel-heading"><div><h3>Alertes du flux simulé</h3><p>Annotation historisée avec statut précédent, statut suivant et note.</p></div></div>
+            <div class="table-wrap" id="stream-alert-table"></div>
+            <div id="stream-review-form"></div>
+            <div id="stream-review-history"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading"><div><h3>Alertes individuelles</h3><p>Chaque modification de revue est conservée dans un journal append-only.</p></div></div>
+            <div class="table-wrap" id="individual-alert-table"></div>
+            <div id="individual-review-form"></div>
+            <div id="individual-review-history"></div>
+          </article>
+        </section>
+
+        <section class="page-view" id="view-history">
+          <div class="section-heading"><div><h2>Historique individuel</h2><p>Filtrez, exportez et consultez les revues enregistrées localement.</p></div><a class="button button-secondary" href="/api/predictions/export">Exporter CSV</a></div>
+          <article class="panel">
+            <form id="history-filters" class="filter-grid">
+              <label>Identifiant<input id="history-query" type="search" placeholder="Rechercher un ID"></label>
+              <label>Statut d’investigation<select id="history-status"></select></label>
+              <label>Prédiction<select id="history-predicted"><option value="All">Toutes</option><option value="Suspicious">Alerte prédite</option><option value="Normal">Normale</option></select></label>
+              <label>Probabilité minimale<input id="history-minimum" type="number" min="0" max="1" step="0.01" value="0"></label>
+              <button class="button button-primary" type="submit">Appliquer les filtres</button>
+            </form>
+            <div class="table-wrap" id="history-table"></div>
+            <div id="history-review-form"></div>
+            <div id="prediction-review-history"></div>
+          </article>
+        </section>
+
+        <section class="page-view" id="view-insights">
+          <div class="section-heading"><div><h2>Qualité et exploration</h2><p>Explorez les données Silver préparées sans exposer la cible aux formulaires d’inférence.</p></div></div>
+          <div class="metric-grid compact-grid" id="data-metrics"></div>
+          <div class="content-grid">
+            <article class="panel"><div class="panel-heading"><div><h3>Équilibre des classes</h3><p>Distribution issue des métadonnées Silver</p></div></div><div id="class-bars" class="risk-bars"></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Distribution d’une variable</h3><p>Aperçu limité aux 5 000 premières lignes Silver</p></div></div><label class="field-narrow">Variable<select id="feature-select"></select></label><div id="feature-bars" class="risk-bars"></div><div id="feature-summary" class="stats-grid"></div></article>
+          </div>
+          <p class="footnote">V1–V28 sont des composantes PCA anonymisées et ne possèdent pas d’interprétation métier directe dans ce prototype.</p>
+        </section>
+
+        <footer class="app-footer"><span>FraudShield · démonstrateur local</span><span>PySpark · Flask · SQLite</span></footer>
+      </div>
+    </main>
+  </div>
+  <div class="toast-region" id="toast-region" aria-live="polite"></div>
+</body>
+</html>

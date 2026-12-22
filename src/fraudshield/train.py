@@ -1,3 +1,4 @@
+import argparse
 import json
 import shutil
 from pyspark.ml.evaluation import BinaryClassificationEvaluator
@@ -10,14 +11,32 @@ from fraudshield.modeling import (
     choose_f1_threshold,
     feature_columns,
     stratified_train_test_split,
+    temporal_train_validation_test_split,
+    wilson_interval,
 )
 from fraudshield.silver_io import load_silver
+
+parser = argparse.ArgumentParser(description="Compare et sauvegarde les modèles FraudShield.")
+parser.add_argument(
+    "--split-strategy",
+    choices=("temporal", "stratified"),
+    default="temporal",
+    help="Évaluation chronologique par défaut ; le split stratifié reste disponible pour comparaison.",
+)
+args = parser.parse_args()
 
 spark = spark_session()
 df = load_silver(spark).cache()
 feature_cols = feature_columns(df)
-development, test = stratified_train_test_split(df)
-fit, validation = stratified_train_test_split(development, seed=43)
+if args.split_strategy == "temporal":
+    fit, validation, test, split_metadata = temporal_train_validation_test_split(df)
+else:
+    development, test = stratified_train_test_split(df)
+    fit, validation = stratified_train_test_split(development, seed=43)
+    split_metadata = {
+        "time_column": None,
+        "time_cutoffs": None,
+    }
 fit = fit.cache()
 validation = validation.cache()
 test = test.cache()
@@ -25,6 +44,10 @@ fit, fraud_weight, train_counts = add_class_weights(fit)
 test_counts = {int(row["label"]): row["count"] for row in test.groupBy("label").count().collect()}
 if test_counts.get(0, 0) == 0 or test_counts.get(1, 0) == 0:
     raise ValueError("Le jeu de test doit contenir les deux classes ; ajoutez des exemples de fraude.")
+validation_counts = {
+    int(row["label"]): row["count"]
+    for row in validation.groupBy("label").count().collect()
+}
 results = []
 fitted_models = {}
 for name in ("Logistic Regression", "Random Forest"):
@@ -80,6 +103,8 @@ for name in ("Logistic Regression", "Random Forest"):
         "false_positives": fp,
         "false_negatives": fn,
         "true_negatives": tn,
+        "precision_ci95": wilson_interval(tp, tp + fp),
+        "recall_ci95": wilson_interval(tp, tp + fn),
     })
 chosen = max(
     results,
@@ -96,21 +121,22 @@ training_run_id = new_run_id()
 model_root = ROOT / "data/gold/models"
 model_path = model_root / "fraud_pipeline"
 temporary_model_path = model_root / "fraud_pipeline.tmp"
+backup_model_path = model_root / "fraud_pipeline.previous"
 model_root.mkdir(parents=True, exist_ok=True)
 if temporary_model_path.exists():
     shutil.rmtree(temporary_model_path)
 try:
     fitted_models[chosen["model"]].write().save(str(temporary_model_path))
 except Exception as exc:
+    shutil.rmtree(temporary_model_path, ignore_errors=True)
     if "HADOOP_HOME" in str(exc) or "winutils" in str(exc).lower():
         raise RuntimeError(
-            "Spark ne peut pas persister le PipelineModel sous Windows sans winutils.exe "
-            "compatible avec le Hadoop embarqué par PySpark. Configurez HADOOP_HOME selon le README."
+            "Échec de persistance du PipelineModel via Hadoop FileSystem. Sur Windows, "
+            "utilisez WSL2/Linux avec les mêmes versions Python/JDK/dépendances, ou "
+            "un environnement Hadoop Windows vérifié et compatible ; aucun binaire "
+            "winutils non vérifié n'est téléchargé automatiquement."
         ) from exc
     raise
-if model_path.exists():
-    shutil.rmtree(model_path)
-temporary_model_path.replace(model_path)
 mean_row = fit.select(*[F.avg(F.col(name)).alias(name) for name in feature_cols]).first()
 means = {name: float(mean_row[name]) for name in feature_cols}
 payload = {
@@ -119,7 +145,29 @@ payload = {
     "results": results,
     "chosen": chosen["model"],
     "chosen_threshold": chosen["threshold"],
+    "model_name": chosen["model"],
+    "threshold": chosen["threshold"],
     "model_path": "data/gold/models/fraud_pipeline",
+    "split_strategy": args.split_strategy,
+    "split": {
+        **split_metadata,
+        "partition_rows": {
+            "training": sum(train_counts.values()),
+            "validation": validation.count(),
+            "test": sum(test_counts.values()),
+        },
+        "partition_class_counts": split_metadata.get(
+            "partition_class_counts",
+            {
+                name: {str(label): count for label, count in counts.items()}
+                for name, counts in (
+                    ("training", train_counts),
+                    ("validation", validation_counts),
+                    ("test", test_counts),
+                )
+            },
+        ),
+    },
     "train_rows": sum(train_counts.values()),
     "validation_rows": validation.count(),
     "test_rows": sum(test_counts.values()),
@@ -138,11 +186,28 @@ metrics_path = ROOT / "data/gold/metrics.json"
 metrics_path.parent.mkdir(parents=True, exist_ok=True)
 temporary_metrics = metrics_path.with_name(metrics_path.name + ".tmp")
 temporary_metrics.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-temporary_metrics.replace(metrics_path)
 model_metadata_path = model_root / "model_metadata.json"
 temporary_model_metadata = model_root / "model_metadata.json.tmp"
 temporary_model_metadata.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-temporary_model_metadata.replace(model_metadata_path)
+# Promote the new model only after its complete Spark write succeeded. Keep the old
+# artifact until metadata and metrics have also been written, and roll back on error.
+if backup_model_path.exists():
+    shutil.rmtree(backup_model_path)
+had_model = model_path.exists()
+try:
+    if had_model:
+        model_path.replace(backup_model_path)
+    temporary_model_path.replace(model_path)
+    temporary_model_metadata.replace(model_metadata_path)
+    temporary_metrics.replace(metrics_path)
+except Exception:
+    if model_path.exists():
+        shutil.rmtree(model_path)
+    if had_model and backup_model_path.exists():
+        backup_model_path.replace(model_path)
+    raise
+if backup_model_path.exists():
+    shutil.rmtree(backup_model_path)
 print(json.dumps(payload, indent=2))
 test.unpersist()
 validation.unpersist()

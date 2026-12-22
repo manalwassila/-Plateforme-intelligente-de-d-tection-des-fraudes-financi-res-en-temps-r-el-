@@ -1,4 +1,4 @@
 # Versions compatibles pour un prototype étudiant local.
 pyspark==3.5.5
-streamlit==1.41.1
 pandas==2.2.3
+Flask==3.1.3

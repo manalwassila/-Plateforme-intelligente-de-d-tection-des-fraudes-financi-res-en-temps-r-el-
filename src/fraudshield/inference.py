@@ -5,6 +5,7 @@ from pyspark.ml import PipelineModel
 from pyspark.sql import Row
 from pyspark.sql.types import StructType, StructField, DoubleType
 from fraudshield.common import ROOT, input_csv, sha256_file, spark_session
+from fraudshield.silver_io import load_silver
 
 MODEL_ARTIFACT_VERSION = 2
 REQUIRED_FEATURES = ["Time", "Amount", *[f"V{i}" for i in range(1, 29)]]
@@ -13,6 +14,16 @@ class InferenceEngine:
     def __init__(self, spark, model, metadata):
         self.spark, self.model, self.metadata = spark, model, metadata
         self.features = metadata["feature_columns"]
+
+
+def prediction_matches_model_version(result, model_version):
+    """Return whether a cached prediction belongs to the current saved model."""
+    return (
+        isinstance(result, dict)
+        and isinstance(model_version, str)
+        and bool(model_version)
+        and result.get("model_version") == model_version
+    )
 
 
 def load_inference_engine(spark=None):
@@ -24,13 +35,26 @@ def load_inference_engine(spark=None):
         raise ValueError("Version des métadonnées incompatible ; réentraînez le modèle.")
     if metadata.get("feature_columns") != REQUIRED_FEATURES:
         raise ValueError("Schéma de caractéristiques incompatible avec les 30 variables attendues.")
-    threshold = float(metadata.get("chosen_threshold", -1))
+    threshold = float(metadata.get("threshold", metadata.get("chosen_threshold", -1)))
     if not 0 < threshold < 1:
         raise ValueError("Seuil du modèle absent ou invalide.")
-    if metadata.get("chosen") not in ("Logistic Regression", "Random Forest"):
+    model_name = metadata.get("model_name", metadata.get("chosen"))
+    if model_name not in ("Logistic Regression", "Random Forest"):
         raise ValueError("Nom de modèle inconnu dans les métadonnées.")
     if not metadata.get("model_version") or metadata.get("model_version") != metadata.get("training_run_id"):
         raise ValueError("Version du modèle absente ou incohérente avec le run d’entraînement.")
+    for key in ("training_run_id", "silver_run_id", "source_sha256", "model_path", "trained_at_utc"):
+        if not metadata.get(key):
+            raise ValueError(f"Métadonnée obligatoire absente : {key}.")
+    metrics_path = ROOT / "data/gold/metrics.json"
+    if not metrics_path.exists():
+        raise FileNotFoundError("Métriques du dernier entraînement absentes ; relancez train.")
+    try:
+        metrics = json.loads(metrics_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError(f"Métriques Gold invalides : {exc}") from exc
+    if any(metadata.get(key) != metrics.get(key) for key in ("training_run_id", "silver_run_id", "source_sha256")):
+        raise ValueError("Le modèle ne correspond pas au dernier entraînement enregistré ; relancez train.")
     if set(metadata.get("feature_means", {})) != set(REQUIRED_FEATURES):
         raise ValueError("Référence des variables d’explication incomplète ; réentraînez le modèle.")
     silver_path = ROOT / "data/silver/metadata.json"
@@ -43,12 +67,19 @@ def load_inference_engine(spark=None):
     if sha256_file(current_source) != metadata.get("source_sha256"):
         raise ValueError("Le CSV source a changé depuis la préparation ; relancez prepare puis train.")
     spark = spark or spark_session()
+    current_silver_frame = load_silver(spark)
+    if current_silver_frame.columns != REQUIRED_FEATURES + ["label"]:
+        raise ValueError("Schéma Silver invalide : 30 variables et label sont attendus.")
     model_path = (ROOT / metadata["model_path"]).resolve()
     if ROOT.resolve() not in model_path.parents:
         raise ValueError("Chemin de l’artefact modèle hors du projet.")
     if not model_path.exists():
         raise FileNotFoundError(f"Artefact Spark absent : {model_path}")
-    return InferenceEngine(spark, PipelineModel.load(str(model_path)), metadata)
+    try:
+        model = PipelineModel.load(str(model_path))
+    except Exception as exc:
+        raise RuntimeError(f"Impossible de recharger le PipelineModel sauvegardé : {exc}") from exc
+    return InferenceEngine(spark, model, metadata)
 
 
 def validate_transaction(values, feature_columns=REQUIRED_FEATURES):
@@ -86,7 +117,7 @@ def predict_transaction(engine, values):
         "probability": probability,
         "threshold": threshold,
         "prediction": int(probability >= threshold),
-        "model_name": engine.metadata["chosen"],
+        "model_name": engine.metadata.get("model_name", engine.metadata.get("chosen")),
         "model_version": engine.metadata["model_version"],
         "risk_level": "high" if probability >= max(threshold, 0.75) else ("attention" if probability >= threshold * 0.7 else "normal"),
     }

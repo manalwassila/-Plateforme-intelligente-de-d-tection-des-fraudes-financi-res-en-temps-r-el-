@@ -3,6 +3,7 @@
 venv/
 __pycache__/
 *.py[cod]
+.spark_tmp/
 
 # Keep the small synthetic demonstration dataset, but not the optional large CSV.
 data/bronze/creditcard.csv

@@ -14,19 +14,25 @@ os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
 
 
 def spark_session():
-    return (
+    builder = (
         SparkSession.builder.master("local[2]")
         .appName("FraudShield")
         .config("spark.sql.shuffle.partitions", "2")
-        # RawLocalFileSystem avoids Windows NativeIO ACL checks for local reads.
-        .config("spark.hadoop.hadoop.native.lib", "false")
-        .config("spark.hadoop.fs.file.impl", "org.apache.hadoop.fs.RawLocalFileSystem")
-        .config(
-            "spark.hadoop.fs.AbstractFileSystem.file.impl",
-            "org.apache.hadoop.fs.local.LocalFs",
-        )
-        .getOrCreate()
     )
+    if os.name == "nt":
+        # RawLocalFileSystem avoids Windows NativeIO ACL checks for local CSV reads.
+        # On Linux, keep Hadoop's default LocalFileSystem: Spark ML metadata loading
+        # expects that implementation and fails with a RawLocalFileSystem cast.
+        builder = (
+            builder
+            .config("spark.hadoop.hadoop.native.lib", "false")
+            .config("spark.hadoop.fs.file.impl", "org.apache.hadoop.fs.RawLocalFileSystem")
+            .config(
+                "spark.hadoop.fs.AbstractFileSystem.file.impl",
+                "org.apache.hadoop.fs.local.LocalFs",
+            )
+        )
+    return builder.getOrCreate()
 
 
 def input_csv():
